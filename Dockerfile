@@ -12,12 +12,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm ci --omit=dev
+COPY package.json ./
+RUN npm install --omit=dev
 
 COPY . .
 
 ENV NODE_ENV=production
+ENV NODE_OPTIONS="--max-old-space-size=160"
 ENV PORT=7860
 
 EXPOSE 7860

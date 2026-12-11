@@ -5,7 +5,6 @@ const os = require('os');
 const { execFile } = require('child_process');
 const { Readable } = require('stream');
 const ytSearch = require('yt-search');
-const { Innertube, UniversalCache } = require('youtubei.js');
 
 const app = express();
 const PORT = process.env.PORT || 7860; // 7860 is default for HuggingFace Spaces; Render injects PORT automatically
@@ -64,23 +63,6 @@ function detectYtDlp() {
     };
     tryNext();
   });
-}
-
-// Lazy Innertube singleton
-let ytClientPromise = null;
-async function getInnertube() {
-  if (!ytClientPromise) {
-    ytClientPromise = Innertube.create({
-      lang: 'vi',
-      location: 'VN',
-      cache: new UniversalCache(false),
-      generate_session_locally: true
-    }).catch((err) => {
-      ytClientPromise = null;
-      throw err;
-    });
-  }
-  return ytClientPromise;
 }
 
 // In-memory LRU stream URL cache (TTL 45 minutes) + in-flight deduplication
@@ -152,58 +134,6 @@ function resolveWithYtDlp(videoId, mode = 'video') {
   });
 }
 
-// Resolve direct playable MP4 (video+audio) stream via youtubei.js
-async function resolveWithInnertube(videoId) {
-  const yt = await getInnertube();
-  const clients = ['ANDROID', 'IOS', 'WEB'];
-  let lastErr = null;
-
-  for (const client of clients) {
-    try {
-      const info = await yt.getBasicInfo(videoId, client);
-      const streamingData = info?.streaming_data;
-      if (!streamingData) continue;
-
-      // Prefer combined (muxed) MP4 formats so iOS WKWebView <video> plays audio + video natively
-      const formats = streamingData.formats || [];
-      const mp4Formats = formats
-        .filter((f) => f.has_video && f.has_audio && (f.mime_type || '').includes('mp4'))
-        .sort((a, b) => (b.height || 0) - (a.height || 0));
-
-      const picked = mp4Formats.find((f) => (f.height || 0) <= 720) || mp4Formats[0];
-      if (picked) {
-        const url = picked.decipher(yt.session.player);
-        if (url) {
-          return {
-            url,
-            mimeType: 'video/mp4',
-            title: info.basic_info?.title || '',
-            author: info.basic_info?.author || '',
-            duration: info.basic_info?.duration || 0,
-            source: `innertube-${client}`
-          };
-        }
-      }
-
-      // Fallback: HLS manifest (iOS Safari/WKWebView supports HLS natively!)
-      if (streamingData.hls_manifest_url) {
-        return {
-          url: streamingData.hls_manifest_url,
-          mimeType: 'application/vnd.apple.mpegurl',
-          isHls: true,
-          title: info.basic_info?.title || '',
-          author: info.basic_info?.author || '',
-          duration: info.basic_info?.duration || 0,
-          source: `innertube-hls-${client}`
-        };
-      }
-    } catch (e) {
-      lastErr = e;
-    }
-  }
-  throw lastErr || new Error('Could not resolve stream with Innertube');
-}
-
 async function resolveStream(videoId, mode = 'video', forceRefresh = false) {
   const cacheKey = `${mode}:${videoId}`;
   if (!forceRefresh) {
@@ -215,29 +145,10 @@ async function resolveStream(videoId, mode = 'video', forceRefresh = false) {
   }
 
   const promise = (async () => {
-    let result = null;
-    const errors = [];
-
-    if (ytDlpCmd) {
-      try {
-        result = await resolveWithYtDlp(videoId, mode);
-      } catch (e) {
-        errors.push(`yt-dlp: ${e.message}`);
-      }
+    if (!ytDlpCmd) {
+      throw new Error('yt-dlp chưa được cài đặt trên server');
     }
-
-    if (!result && mode === 'video') {
-      try {
-        result = await resolveWithInnertube(videoId);
-      } catch (e) {
-        errors.push(`innertube: ${e.message}`);
-      }
-    }
-
-    if (!result) {
-      throw new Error(`Không lấy được luồng ${mode} (${errors.join(' | ')})`);
-    }
-
+    const result = await resolveWithYtDlp(videoId, mode);
     setCachedStream(cacheKey, result);
     return result;
   })();
