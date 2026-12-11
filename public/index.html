@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f0f0f" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>HaoCarTube — Không Quảng Cáo</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="apple-touch-icon" href="/logo.png" />
+  <link rel="stylesheet" href="/style.css?v=9" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Clean Authentic YouTube Header -->
+    <header class="yt-header">
+      <button id="btnHome" class="yt-brand" aria-label="Trang chủ HaoCarTube">
+        <span class="yt-logo" aria-hidden="true">
+          <img class="yt-logo-img" src="/logo.png" alt="HaoCarTube" />
+        </span>
+        <span class="yt-brand-text">HaoCarTube</span>
+      </button>
+
+      <form id="searchForm" class="yt-search" autocomplete="off">
+        <div class="yt-search-box">
+          <input
+            id="searchInput"
+            type="search"
+            placeholder="Tìm kiếm"
+            aria-label="Tìm kiếm YouTube"
+            enterkeyhint="search"
+          />
+          <button type="button" id="btnClearSearch" class="yt-clear-btn hidden" aria-label="Xóa từ khóa">✕</button>
+          <button type="button" id="btnKeyboard" class="yt-kbd-btn" aria-label="Bàn phím ảo" title="Bàn phím chữ to cho màn xe">⌨</button>
+        </div>
+        <button type="submit" class="yt-search-btn" aria-label="Tìm kiếm">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="7"/>
+            <line x1="16.5" y1="16.5" x2="21" y2="21"/>
+          </svg>
+        </button>
+      </form>
+
+      <nav class="yt-nav" aria-label="Thư viện cá nhân">
+        <button class="nav-btn" data-view="favorites" title="Video đã lưu">♡ Đã lưu</button>
+        <button class="nav-btn" data-view="history" title="Lịch sử xem">🕒 Lịch sử</button>
+      </nav>
+    </header>
+
+    <!-- Autocomplete Suggestions Dropdown Strip -->
+    <div id="suggestBar" class="suggest-bar hidden" role="listbox" aria-label="Gợi ý tìm kiếm"></div>
+
+    <!-- Main Content -->
+    <main class="yt-main">
+      <!-- Home / Search / Favorites / History -->
+      <section id="viewBrowse" class="view active">
+        <div id="categoryStrip" class="chip-strip" role="region" aria-label="Thể loại nhanh" tabindex="0"></div>
+        <div id="recentSearchStrip" class="chip-strip secondary hidden" role="region" aria-label="Tìm gần đây" tabindex="0"></div>
+
+        <div class="section-header">
+          <h1 id="listHeading">🔥 Thịnh hành Việt Nam</h1>
+          <div class="sort-pills" id="sortPills" aria-label="Sắp xếp kết quả">
+            <button type="button" class="sort-btn active" data-sort="trending">🔥 Thịnh hành</button>
+            <button type="button" class="sort-btn" data-sort="latest">🆕 Mới nhất</button>
+            <button type="button" class="sort-btn" data-sort="relevance">Liên quan</button>
+          </div>
+          <span id="statusBadge" class="status-pill hidden">Đang tải...</span>
+        </div>
+
+        <div id="videoGrid" class="video-grid"></div>
+        <div id="loadMoreWrap" class="load-more-wrap hidden">
+          <button type="button" id="btnLoadMore" class="load-more-btn">Tải thêm video</button>
+        </div>
+      </section>
+
+      <!-- Authentic YouTube Watch Page -->
+      <section id="viewPlayer" class="view">
+        <div class="watch-layout">
+          <div class="watch-primary">
+            <!-- Interactive YouTube-Style Player Frame -->
+            <div class="video-frame" id="videoFrame">
+              <video
+                id="videoEl"
+                playsinline
+                webkit-playsinline
+                autoplay
+                preload="auto"
+              ></video>
+
+              <!-- Audio-Only Cover Mode -->
+              <div id="audioStage" class="audio-stage hidden">
+                <img id="audioCover" src="" alt="" />
+                <div class="audio-stage-info">
+                  <span class="audio-badge">🎧 CHẾ ĐỘ NGHE NHẠC NỀN • TIẾT KIỆM 4G</span>
+                  <audio id="audioEl" autoplay preload="auto"></audio>
+                </div>
+              </div>
+
+              <!-- Double-Tap Seek Feedback Indicators (like YouTube App) -->
+              <div id="seekLeftBadge" class="seek-badge left hidden">⏪ -10 giây</div>
+              <div id="seekRightBadge" class="seek-badge right hidden">+10 giây ⏩</div>
+
+              <!-- Tap Gesture Layer + YouTube On-Video Controls Overlay -->
+              <div id="ytControls" class="yt-controls visible">
+                <!-- Top bar inside video -->
+                <div class="yt-ctrl-top">
+                  <button type="button" id="btnBackOverlay" class="yt-icon-ctrl" aria-label="Quay lại danh sách" title="Thu nhỏ về trang chủ">⌄</button>
+                  <div class="yt-ctrl-top-right">
+                    <button type="button" id="btnAutoNext" class="yt-autoplay-toggle active" aria-label="Tự động phát tiếp">
+                      <span class="toggle-track"><span class="toggle-knob">▶</span></span>
+                      <span class="toggle-label">Tự phát</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Center Big Touch Play / Prev / Next (Just like YouTube mobile/TV) -->
+                <div class="yt-ctrl-center">
+                  <button type="button" id="btnPrev" class="yt-center-btn" aria-label="Bài trước">⏮</button>
+                  <button type="button" id="btnPlayPause" class="yt-center-btn big" aria-label="Phát hoặc tạm dừng">⏸</button>
+                  <button type="button" id="btnNext" class="yt-center-btn" aria-label="Bài tiếp theo">⏭</button>
+                </div>
+
+                <!-- Bottom YouTube Red Scrubber + Time + Audio/PiP/Fullscreen -->
+                <div class="yt-ctrl-bottom">
+                  <div class="yt-progress-row">
+                    <span id="timeCurrent" class="yt-time">0:00</span>
+                    <input id="seekSlider" class="yt-slider" type="range" min="0" max="100" value="0" step="0.1" aria-label="Thanh tua thời gian" />
+                    <span id="timeDuration" class="yt-time">0:00</span>
+                  </div>
+                  <div class="yt-bottom-btns">
+                    <button type="button" id="btnMute" class="yt-icon-ctrl" aria-label="Tắt hoặc bật tiếng">🔊</button>
+                    <div class="yt-bottom-right">
+                      <button type="button" id="btnAudioOnly" class="yt-chip-ctrl" aria-label="Chỉ nghe nhạc">🎧 Nghe nền</button>
+                      <button type="button" id="btnPiP" class="yt-icon-ctrl" aria-label="Hình trong hình" title="Hình trong hình (PiP)">⧉</button>
+                      <button type="button" id="btnFullscreen" class="yt-icon-ctrl" aria-label="Toàn màn hình" title="Toàn màn hình">⛶</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Buffering Spinner -->
+              <div id="playerOverlay" class="player-overlay hidden">
+                <div class="spinner" aria-hidden="true"></div>
+                <p id="overlayText">Đang tải...</p>
+              </div>
+            </div>
+
+            <!-- Clean YouTube Video Info Row -->
+            <div class="watch-info">
+              <h2 id="npTitle">Chưa chọn video</h2>
+              <div class="watch-subrow">
+                <div class="watch-channel">
+                  <div class="channel-avatar" aria-hidden="true">▶</div>
+                  <div>
+                    <div id="npAuthor" class="channel-name">Chọn một video để phát</div>
+                    <div class="channel-sub">Không quảng cáo • Chạm 2 lần trái/phải video để tua 10s</div>
+                  </div>
+                </div>
+
+                <div class="watch-actions">
+                  <button id="btnFav" class="yt-pill-btn" aria-label="Lưu yêu thích">♡ Lưu</button>
+                  <button id="btnAudioOnlyPill" class="yt-pill-btn" aria-label="Chỉ nghe nhạc chạy nền">🎧 Chỉ nghe nhạc</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="watch-secondary" aria-label="Video tiếp theo">
+            <div class="queue-header">
+              <h3>Tiếp theo</h3>
+            </div>
+            <div id="queueList" class="queue-list"></div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <!-- YouTube-Style Mini Player Bar when browsing -->
+    <footer id="miniBar" class="mini-bar hidden">
+      <button id="miniOpen" class="mini-info">
+        <img id="miniThumb" src="" alt="" />
+        <div class="mini-text">
+          <strong id="miniTitle">Đang phát</strong>
+          <span id="miniAuthor"></span>
+        </div>
+      </button>
+      <div class="mini-actions">
+        <button id="miniPlayPause" class="yt-pill-btn primary" aria-label="Phát hoặc tạm dừng">⏸</button>
+        <button id="miniNext" class="yt-pill-btn" aria-label="Bài tiếp theo">⏭</button>
+      </div>
+    </footer>
+
+    <!-- On-Screen Large Touch Keyboard for CarPlay Factory Screen -->
+    <div id="kbdDrawer" class="kbd-drawer hidden" role="dialog" aria-label="Bàn phím ảo màn hình ô tô">
+      <div class="kbd-top">
+        <div id="kbdSuggestions" class="kbd-suggestions"></div>
+        <button type="button" id="btnCloseKbd" class="kbd-close-btn">Đóng ✕</button>
+      </div>
+      <div id="kbdRows" class="kbd-rows"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js?v=7"></script>
+</body>
+</html>
