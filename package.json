@@ -1,0 +1,14 @@
+{
+  "name": "carplay-yt-adfree",
+  "version": "1.0.0",
+  "description": "Ad-free YouTube web player designed specifically for APTV on Apple CarPlay factory screens",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "yt-search": "^2.12.1",
+    "youtubei.js": "^13.4.0"
+  }
+}
