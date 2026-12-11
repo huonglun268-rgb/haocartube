@@ -104,7 +104,7 @@ function resolveWithYtDlp(videoId, mode = 'video') {
       ...ytDlpCmd.prefixArgs,
       '--no-warnings',
       '--no-playlist',
-      '--js-runtimes', 'node',
+      '--js-runtimes', 'deno,node',
       '--remote-components', 'ejs:github',
       '--extractor-args', 'youtube:skip=hls,dash,translated_subs',
       '-g',
@@ -115,7 +115,7 @@ function resolveWithYtDlp(videoId, mode = 'video') {
     }
     args.push(`https://www.youtube.com/watch?v=${videoId}`);
 
-    execFile(ytDlpCmd.bin, args, { timeout: 25000 }, (err, stdout, stderr) => {
+    execFile(ytDlpCmd.bin, args, { timeout: 60000 }, (err, stdout, stderr) => {
       if (err) {
         return reject(new Error(stderr ? stderr.trim().slice(0, 240) : err.message));
       }
