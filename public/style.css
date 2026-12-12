@@ -500,10 +500,13 @@ button {
   -webkit-user-select: none;
 }
 
-.video-frame video {
+.video-frame video,
+.yt-embed-host,
+.yt-embed-host iframe {
   width: 100%;
   height: 100%;
   display: block;
+  border: 0;
   background: #000;
 }
 
