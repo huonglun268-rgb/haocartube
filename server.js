@@ -97,8 +97,12 @@ function resolveWithYtDlp(videoId, mode = 'video') {
   return new Promise((resolve, reject) => {
     if (!ytDlpCmd) return reject(new Error('yt-dlp not installed'));
     const formatSelector = mode === 'audio'
-      ? '140/bestaudio[ext=m4a]/bestaudio'
+      ? '140/bestaudio[ext=m4a]/bestaudio/18/best'
       : '18/best[ext=mp4][vcodec!=none][acodec!=none][height<=720]/best[vcodec!=none][acodec!=none]';
+
+    const extractorArgs = mode === 'audio'
+      ? 'youtube:skip=hls,translated_subs'
+      : 'youtube:skip=hls,dash,translated_subs';
 
     const args = [
       ...ytDlpCmd.prefixArgs,
@@ -106,7 +110,7 @@ function resolveWithYtDlp(videoId, mode = 'video') {
       '--no-playlist',
       '--js-runtimes', 'deno,node',
       '--remote-components', 'ejs:github',
-      '--extractor-args', 'youtube:skip=hls,dash,translated_subs',
+      '--extractor-args', extractorArgs,
       '-g',
       '-f', formatSelector
     ];
@@ -240,51 +244,83 @@ function sortVideos(videos, sortMode) {
   return list;
 }
 
-// Trending Vietnam endpoint (fresh music & hot videos in Vietnam right now)
-app.get('/api/trending', async (req, res) => {
+// In-memory caches for fast responses on low-CPU Cloud hosts (e.g. Render Free 0.1 CPU)
+const TRENDING_CACHE_TTL = 30 * 60 * 1000;
+const SEARCH_CACHE_TTL = 10 * 60 * 1000;
+let trendingCache = { ts: 0, videos: [] };
+const searchCache = new Map();
+
+async function fetchYtSearchSafe(term, timeoutMs = 9000) {
+  return Promise.race([
+    ytSearch(term),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('ytSearch timeout')), timeoutMs))
+  ]);
+}
+
+async function buildTrendingList() {
   const year = new Date().getFullYear();
   const queries = [
     `nhạc trẻ hot tiktok ${year} mới nhất`,
-    `mv ca nhạc việt nam mới nhất ${year}`,
-    `nhạc remix thịnh hành việt nam ${year}`,
-    `thịnh hành youtube việt nam hôm nay`
+    `nhạc remix thịnh hành việt nam ${year}`
   ];
-  try {
-    const results = await Promise.allSettled(queries.map((term) => ytSearch(term)));
-    const seen = new Set();
-    const videos = [];
-    for (const r of results) {
-      if (r.status !== 'fulfilled' || !r.value?.videos) continue;
-      for (const v of r.value.videos) {
+  const seen = new Set();
+  const videos = [];
+  // Run sequentially to avoid choking 0.1 vCPU & 160MB heap on Render Free
+  for (const term of queries) {
+    try {
+      const r = await fetchYtSearchSafe(term, 10000);
+      for (const v of (r?.videos || [])) {
         if (!v?.videoId || seen.has(v.videoId)) continue;
         seen.add(v.videoId);
         videos.push(mapYtSearchVideo(v));
       }
+    } catch (e) {
+      console.warn('[Trending query skipped]', term, e.message);
     }
-    const sorted = sortVideos(videos, 'trending').slice(0, 48);
-    res.json({ query: 'Thịnh hành Việt Nam', hasMore: false, videos: sorted });
+  }
+  const sorted = sortVideos(videos, 'trending').slice(0, 40);
+  if (sorted.length > 0) {
+    trendingCache = { ts: Date.now(), videos: sorted };
+  }
+  return sorted;
+}
+
+// Trending Vietnam endpoint (cached 30 min -> instant <50ms load!)
+app.get('/api/trending', async (req, res) => {
+  if (trendingCache.videos.length > 0 && (Date.now() - trendingCache.ts) < TRENDING_CACHE_TTL) {
+    return res.json({ query: 'Thịnh hành Việt Nam', hasMore: false, videos: trendingCache.videos });
+  }
+  try {
+    const videos = await buildTrendingList();
+    res.json({ query: 'Thịnh hành Việt Nam', hasMore: false, videos });
   } catch (err) {
     res.status(500).json({ error: 'Lỗi tải danh sách thịnh hành' });
   }
 });
 
-// Fast YouTube search with multi-query expansion, trending/latest sort & pagination
+// Fast YouTube search with caching, sequential low-CPU expansion & pagination
 app.get('/api/search', async (req, res) => {
   const q = (req.query.q || '').toString().trim();
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const sort = (req.query.sort || 'relevance').toString().trim();
   if (!q) return res.status(400).json({ error: 'Thiếu từ khóa tìm kiếm' });
 
+  const cacheKey = `${q.toLowerCase()}|${page}|${sort}`;
+  const cached = searchCache.get(cacheKey);
+  if (cached && (Date.now() - cached.ts) < SEARCH_CACHE_TTL) {
+    return res.json(cached.payload);
+  }
+
   try {
     const year = new Date().getFullYear();
     const suggestions = await getYouTubeSuggestions(q);
     const extraTerms = suggestions
       .filter((s) => s.toLowerCase() !== q.toLowerCase())
-      .slice(0, 8);
+      .slice(0, 6);
 
-    const fallbackSuffixes = [`mới nhất ${year}`, 'trending', 'remix', 'live', 'official', 'hay nhất'];
+    const fallbackSuffixes = [`mới nhất ${year}`, 'remix', 'live', 'official', 'hay nhất'];
     for (const suf of fallbackSuffixes) {
-      if (extraTerms.length >= 8) break;
+      if (extraTerms.length >= 6) break;
       const cand = `${q} ${suf}`;
       if (!extraTerms.some((t) => t.toLowerCase() === cand.toLowerCase())) {
         extraTerms.push(cand);
@@ -294,28 +330,31 @@ app.get('/api/search', async (req, res) => {
     let queriesToRun = [];
     if (page === 1) {
       if (sort === 'latest' || sort === 'trending') {
-        queriesToRun = [`${q} mới nhất ${year}`, q, extraTerms[0]].filter(Boolean);
+        queriesToRun = [`${q} mới nhất ${year}`, q];
       } else {
-        queriesToRun = [q, ...extraTerms.slice(0, 2)];
+        queriesToRun = [q, extraTerms[0]].filter(Boolean);
       }
     } else {
-      const start = 2 + (page - 2) * 2;
+      const start = 1 + (page - 2) * 2;
       queriesToRun = extraTerms.slice(start, start + 2);
       if (!queriesToRun.length) {
         return res.json({ query: q, page, hasMore: false, videos: [] });
       }
     }
 
-    const results = await Promise.allSettled(queriesToRun.map((term) => ytSearch(term)));
     const seen = new Set();
     let videos = [];
 
-    for (const r of results) {
-      if (r.status !== 'fulfilled' || !r.value?.videos) continue;
-      for (const v of r.value.videos) {
-        if (!v?.videoId || seen.has(v.videoId)) continue;
-        seen.add(v.videoId);
-        videos.push(mapYtSearchVideo(v));
+    for (const term of queriesToRun) {
+      try {
+        const r = await fetchYtSearchSafe(term, 10000);
+        for (const v of (r?.videos || [])) {
+          if (!v?.videoId || seen.has(v.videoId)) continue;
+          seen.add(v.videoId);
+          videos.push(mapYtSearchVideo(v));
+        }
+      } catch (e) {
+        console.warn('[Search query skipped]', term, e.message);
       }
     }
 
@@ -323,8 +362,15 @@ app.get('/api/search', async (req, res) => {
       videos = sortVideos(videos, sort);
     }
 
-    const hasMore = page < 4 && (2 + (page - 1) * 2) < extraTerms.length;
-    res.json({ query: q, page, sort, hasMore, videos });
+    const hasMore = page < 4 && (1 + (page - 1) * 2) < extraTerms.length;
+    const payload = { query: q, page, sort, hasMore, videos };
+    if (videos.length > 0) {
+      if (searchCache.size > 100) {
+        searchCache.delete(searchCache.keys().next().value);
+      }
+      searchCache.set(cacheKey, { ts: Date.now(), payload });
+    }
+    res.json(payload);
   } catch (err) {
     console.error('[Search Error]', err.message);
     res.status(500).json({ error: 'Lỗi tìm kiếm YouTube, vui lòng thử lại.' });
@@ -497,5 +543,7 @@ app.get('*', (req, res) => {
   ytDlpCmd = await detectYtDlp();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`CarPlay YouTube Ad-Free server running at http://localhost:${PORT}`);
+    // Pre-warm Trending cache in background so homepage loads instantly
+    buildTrendingList().catch(() => {});
   });
 })();
